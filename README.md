@@ -7,6 +7,8 @@ Submit deadline: 15 Dec 2026 23:59 UTC (16 Dec 06:59 WIB). Results: 22 Dec 2026.
 > **Native Android, not a wrapped web app.** Kotlin + Jetpack Compose, Gradle project.
 > Built for the Solana dApp Store on Seeker.
 
+**Installable APK: [seeker-check.apk](seeker-check.apk)** — 8,883,629 bytes (~8.5 MB), package `com.spasysol.seekercheck`, minSdk 26 / targetSdk 34, apksigner v2+v3 OK. Install: `adb install -r seeker-check.apk`.
+
 ## What it does
 
 Paste a Solana token address and get a plain-language check before you ape:
@@ -40,7 +42,7 @@ Points add up from live CoinGecko figures:
 0–1 pts → **SAFE** · 2–3 → **CAUTION** · 4+ → **HIGH RISK**.
 No price and no liquidity at all → **UNKNOWN — MISSING DATA**.
 
-## CoinGecko API — the core data source
+## How CoinGecko API is used
 
 Every figure on the Check screen comes from the CoinGecko API
 (Onchain / GeckoTerminal endpoints). Attribution is shown in the app
@@ -69,7 +71,7 @@ Every figure on the Check screen comes from the CoinGecko API
 Each endpoint is fetched independently; if one fails (e.g. `top_holders` is
 not on the public plan), only that section shows "missing".
 
-## Solana / Seeker use
+## How Solana Mobile is used
 
 - **Mobile Wallet Adapter 2.0** (`com.solanamobile:mobile-wallet-adapter-clientlib-ktx:2.0.0`,
   read-only `connect()`): the wallet card opens the MWA association flow and
@@ -80,13 +82,27 @@ not on the public plan), only that section shows "missing".
 - All market data is Solana onchain data served by CoinGecko (pools, prices,
   holders on the Solana network).
 
+## Screenshots
+
+> **Honest note:** there was no Android phone or emulator on the build
+> machine, so these are NOT screenshots from a device. Images 1–2 are UI
+> mockups recreated from the real Compose source (`ui/Screens.kt`,
+> `ui/WalletCard.kt`, `ui/Theme.kt` — dark ember theme, same texts and
+> layout), with sample data clearly labelled in the image itself. Image 3
+> is a frame from the demo video showing the verified APK facts. Install
+> the APK to see the real UI.
+
+![Check screen — UI mockup recreated from source, sample BONK data](screenshots/01-check-screen-mockup.png)
+![Wallet card, connected — UI mockup recreated from source, sample address](screenshots/02-wallet-mockup.png)
+![Built APK — verified facts (frame from the demo video)](screenshots/03-apk-verified.png)
+
 ## How to build
 
 Requirements: **JDK 17**, **Android SDK** (platform 34, build-tools 34.0.0).
 
 ```bash
-# 1. Point the project at your SDK (already set on the build VM):
-#    local.properties contains: sdk.dir=/home/hatch/android/sdk
+# 1. Point the project at your SDK: create local.properties with:
+#    sdk.dir=/path/to/your/Android/sdk
 
 # 2. Build the debug APK:
 ./gradlew assembleDebug
@@ -98,7 +114,7 @@ Requirements: **JDK 17**, **Android SDK** (platform 34, build-tools 34.0.0).
 ### Build status (6 Dec 2026, verified)
 
 **A debug APK was built and verified on the build VM:**
-`build-manual/app-debug.apk` — **8,883,629 bytes (~8.5 MB)**, package
+`seeker-check.apk` (repo root — a copy of `build-manual/app-debug.apk`) — **8,883,629 bytes (~8.5 MB)**, package
 `com.spasysol.seekercheck`, minSdk 26 / targetSdk 34, launchable
 `MainActivity`, two dex files. `apksigner verify`: **v2 + v3 signatures OK**.
 
@@ -119,16 +135,29 @@ With a CoinGecko Analyst/Pro key (recommended — onchain endpoints 401 without 
 ```bash
 COINGECKO_API_KEY=<key> ./gradlew assembleDebug
 # or: ./gradlew assembleDebug -PcoingeckoApiKey=<key>
+# (see .env.example for the variable; never commit a real key)
 ```
+
+> ⚠️ **Warning — key handling vs the track rules.** A key passed at build
+> time is compiled into `BuildConfig.COINGECKO_API_KEY` and therefore **ships
+> inside the APK**, where anyone can extract it. The Seeker track explicitly
+> forbids this ("Keep your API key out of the APK... Call Coingecko through
+> a small proxy or backend you control"). The correct setup is a proxy /
+> backend — **not implemented in this project yet**. The APK shipped in this
+> repo was built **keyless** (`BuildConfig.COINGECKO_API_KEY` is empty), so
+> it contains no key — but without a key the onchain endpoints return 401
+> and the token check cannot run (see Known limits).
 
 Install on a device / emulator:
 
 ```bash
-adb install -r build-manual/app-debug.apk   # the APK built on this VM
+adb install -r seeker-check.apk   # the APK in this repo (root)
 # (or, after a Gradle build:) app/build/outputs/apk/debug/app-debug.apk
 ```
 
 ## Try it
+
+(With a key set — the shipped keyless APK will show the 401 notice instead; see Known limits.)
 
 Example tokens (tap "Try USDC" / "Try BONK" in the app):
 
@@ -161,7 +190,23 @@ app/src/main/java/com/spasysol/seekercheck/
 - Wallet connect needs a real device with an MWA wallet installed; on an
   emulator with no wallet it reports "No MWA wallet found" (correct behaviour).
 - Without a CoinGecko API key, onchain endpoints return 401 and the check
-  cannot run — build with the key (see above).
+  cannot run — build with the key (see above). **The APK shipped in this
+  repo is keyless, so a judge installing it will hit this 401 on every
+  check** — the app says so plainly instead of inventing data, but the
+  core feature does not work until a key (or a proxy) is in place.
+- **Not built from the official template.** The Seeker track requires
+  starting from `npx solana-mobile@latest create`; this app was written
+  from scratch in Kotlin + Jetpack Compose. The wallet code uses the real
+  Mobile Wallet Adapter 2.0 client library, but the scaffold is not the
+  official template — that cannot be fixed without a rewrite.
+- **No sign flow (yet).** The track asks for a wallet flow that connects
+  *and signs*. This app only connects (read-only `authorize`); it never
+  signs a message or transaction. The wallet card is honest about that,
+  but a judge running "the connect and sign flow" will find no sign step.
+- **Demo video shows no wallet flow on a device.** The 3-minute video is a
+  source + APK demo (no Android phone or emulator on the build machine);
+  the track asks for the wallet flow on a Seeker, an Android device or an
+  emulator with the Fake Wallet. Re-record on a real device if possible.
 
 ## Identity
 
